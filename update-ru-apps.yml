@@ -1,0 +1,39 @@
+name: Update ru-apps list
+
+on:
+  schedule:
+    - cron: "17 3 * * *"   # раз в сутки
+  workflow_dispatch:        # и вручную кнопкой Run workflow
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build ru-apps.txt
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/legiz-ru/mihomo-rule-sets/main/other/ru-app-list.yaml -o src.yaml
+          {
+            grep -oP '(?<=PROCESS-NAME,)[A-Za-z0-9_.]+' src.yaml || true
+            grep -vE '^\s*(#|$)' extra-apps.txt || true
+          } | sort -u > ru-apps.txt
+          rm src.yaml
+          echo "packages: $(wc -l < ru-apps.txt)"
+          # защита: если формат источника изменился, не коммитим мусор
+          test "$(wc -l < ru-apps.txt)" -gt 20
+
+      - name: Commit if changed
+        run: |
+          git config user.name "github-actions"
+          git config user.email "actions@users.noreply.github.com"
+          git add ru-apps.txt
+          if git diff --cached --quiet; then
+            echo "no changes"
+          else
+            git commit -m "update ru-apps.txt"
+            git push
+          fi
